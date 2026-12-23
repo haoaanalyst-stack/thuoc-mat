@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thước Mặt: chấm điểm khuôn mặt</title>
+<meta name="description" content="Đo tỉ lệ khuôn mặt từ ảnh hoặc webcam, chấm điểm và ước lượng phần còn cải thiện được. Ảnh được xử lý ngay trên máy bạn.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2317352f'/><path d='M6 11v10M11 14v7M16 11v10M21 14v7M26 11v10' stroke='%23f3b63f' stroke-width='2.4' stroke-linecap='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;800&display=swap">
+<style>
+:root {
+  --bg: #dfe9e4; --sheet: #f4f8f5; --ink: #17352f; --soft: #4e6a63; --line: #b9ccc4;
+  --accent: #b3402a; --later: #a86a00; --btn: #17352f; --btn-ink: #f4f8f5; --stage: #cbdad3;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10211d; --sheet: #182d28; --ink: #e4efea; --soft: #9db7af; --line: #33504a;
+    --accent: #ff8f75; --later: #f3b63f; --btn: #e4efea; --btn-ink: #10211d; --stage: #1f3832;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.55 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, h4, p, ul, ol { margin: 0; }
+header { max-width: 1160px; margin: 0 auto; padding: 22px 24px 14px; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; }
+h1 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+header p, .muted, .note { color: var(--soft); font-size: 14px; }
+main { max-width: 1160px; margin: 0 auto; padding: 0 24px 64px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: start; }
+
+.stage-col { position: sticky; top: 16px; }
+.stage { position: relative; background: var(--stage); border-radius: 14px; overflow: hidden; display: grid; place-items: center; }
+.stage[data-mode="empty"] { aspect-ratio: 4 / 5; max-height: 72vh; width: 100%; }
+.stage.drag { outline: 3px solid var(--accent); outline-offset: 3px; }
+.stage canvas, .stage video { grid-area: 1 / 1; display: block; max-width: 100%; max-height: 72vh; }
+.stage video { transform: scaleX(-1); width: 100%; }
+.sketch { height: 100%; width: 100%; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sketch .skin { fill: var(--sheet); }
+.sketch .guide { stroke: var(--accent); stroke-width: 1.3; }
+.hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #10211de0; color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 14px; width: max-content; max-width: 92%; text-align: center; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.btn { font: inherit; font-weight: 600; font-size: 15px; color: var(--ink); background: transparent; border: 1.5px solid var(--ink); border-radius: 9px; padding: 9px 18px; cursor: pointer; white-space: nowrap; }
+.btn.primary { background: var(--btn); color: var(--btn-ink); }
+.btn.quiet { border-color: transparent; color: var(--soft); }
+.btn:hover { filter: brightness(1.12); }
+.btn:disabled, .btn.off { opacity: .5; cursor: default; pointer-events: none; }
+.btn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+:focus-visible, .btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 24px; margin-top: 10px; font-size: 15px; }
+.status.err { color: var(--accent); font-weight: 500; }
+
+.panel { background: var(--sheet); border-radius: 14px; padding: 28px; }
+#intro h2 { font-size: 28px; line-height: 1.22; font-weight: 800; letter-spacing: -.02em; margin-bottom: 14px; text-wrap: balance; }
+#intro ul { padding-left: 20px; margin-bottom: 20px; }
+#intro li { margin: 6px 0; }
+h3 { font-size: 19px; font-weight: 800; letter-spacing: -.01em; margin: 34px 0 6px; }
+h4 { font-size: 14px; font-weight: 600; color: var(--soft); margin: 18px 0 4px; }
+
+.headline { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.headline h2 { font-size: 15px; font-weight: 600; }
+.big { font-size: clamp(52px, 7vw, 76px); font-weight: 800; line-height: 1.08; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.big small { font-size: 20px; font-weight: 500; letter-spacing: 0; color: var(--soft); margin-left: 4px; }
+.pot .big span { color: var(--later); }
+.ruler { width: 100%; height: auto; display: block; margin-top: 18px; overflow: visible; }
+.ruler text { font: 500 15px "Be Vietnam Pro", "Segoe UI", sans-serif; fill: var(--soft); text-anchor: middle; }
+.ruler .tick { stroke: var(--soft); stroke-width: 1.5; }
+.ruler .span { fill: var(--later); opacity: .28; }
+.key { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; margin-top: 6px; }
+.key i { display: inline-block; width: 4px; height: 15px; border-radius: 2px; margin-right: 8px; vertical-align: -2px; }
+.warn { margin-top: 14px; padding: 11px 14px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 13%, transparent); font-size: 15px; }
+
+.plan { padding: 0; list-style: none; }
+.plan li { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.plan b { font-weight: 600; }
+.plan .up { font-weight: 800; color: var(--later); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan p { grid-column: 1 / -1; font-size: 15px; color: var(--soft); max-width: 60ch; }
+
+.metric { width: 100%; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 11px 0; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) 96px 34px; gap: 2px 14px; align-items: center; }
+.metric:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.metric b { font-weight: 600; }
+.metric .val { display: block; font-size: 14px; color: var(--soft); }
+.metric .bar { height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.metric .bar i { display: block; height: 100%; background: var(--ink); }
+.metric .n { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric .why { grid-column: 1 / -1; font-size: 15px; color: var(--soft); max-width: 62ch; display: none; padding-top: 4px; }
+.metric[aria-pressed="true"] .why { display: block; }
+.metric[aria-pressed="true"] b { color: var(--accent); }
+.metric[aria-pressed="true"] .bar i { background: var(--accent); }
+
+.history { list-style: none; padding: 0; margin-top: 12px; }
+.history li { display: grid; grid-template-columns: 130px 1fr 40px; gap: 14px; align-items: center; padding: 6px 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.history .bar { height: 7px; border-radius: 4px; background: var(--line); }
+.history .bar i { display: block; height: 100%; border-radius: 4px; background: var(--ink); }
+.history b { text-align: right; }
+.about { margin-top: 30px; font-size: 15px; }
+.about summary { cursor: pointer; font-weight: 600; }
+.about p { margin-top: 10px; color: var(--soft); max-width: 64ch; }
+
+@media (max-width: 820px) {
+  main { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 0 16px 48px; }
+  header { padding: 16px 16px 12px; }
+  .stage-col { position: static; }
+  .stage[data-mode="empty"] { aspect-ratio: 1; max-height: 46vh; }
+  .stage canvas, .stage video { max-height: 58vh; }
+  .panel { padding: 20px 18px; }
+  #intro h2 { font-size: 24px; }
+  .headline h2 { font-size: 14px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Thước Mặt</h1>
+  <p>Ảnh được xử lý trong trình duyệt, không gửi đi đâu.</p>
+</header>
+
+<main>
+  <section class="stage-col" aria-label="Ảnh khuôn mặt">
+    <div id="stage" class="stage" data-mode="empty">
+      <svg class="sketch" viewBox="0 0 300 375" aria-hidden="true">
+        <path class="skin" d="M150 48c-54 0-84 40-82 98 1 30 6 62 18 90 14 34 42 66 64 66s50-32 64-66c12-28 17-60 18-90 2-58-28-98-82-98Z"/>
+        <path d="M90 142q20-14 44-4M166 138q24-10 44 4M94 164q18-15 36 0q-18 11-36 0ZM170 164q18-15 36 0q-18 11-36 0ZM146 164q-3 32-12 46q6 9 16 9t16-9M122 248q14-8 28-3q14-5 28 3q-28 22-56 0Z"/>
+        <g class="guide">
+          <path d="M150 28V322M48 141H252M48 219H252M48 302H252"/>
+          <path d="M94 176v18M130 176v18M170 176v18M206 176v18M94 185H206"/>
+        </g>
+      </svg>
+      <video id="video" playsinline muted hidden></video>
+      <canvas id="photo" hidden></canvas>
+      <canvas id="overlay" hidden></canvas>
+      <p id="hint" class="hint" role="status" hidden></p>
+    </div>
+    <div class="actions" id="actions">
+      <label class="btn primary" id="pickLabel"><input type="file" id="file" accept="image/*">Chọn ảnh</label>
+      <button class="btn" id="cam">Mở webcam</button>
+      <button class="btn primary" id="shoot" hidden>Chụp</button>
+      <button class="btn" id="stop" hidden>Đóng webcam</button>
+    </div>
+    <p id="status" class="status" role="status"></p>
+  </section>
+
+  <section class="panel" id="intro">
+    <h2>Đo tỉ lệ khuôn mặt, rồi xem điểm còn tăng được bao nhiêu</h2>
+    <p>App dò các điểm mốc trên mặt, đo 11 chỉ số và cho điểm trên thang 10. Điểm tiềm năng chỉ tính phần bạn thay đổi được: da, vùng dưới mắt, biểu cảm và cách chụp.</p>
+    <h3>Để số đo ít sai nhất</h3>
+    <ul>
+      <li>Nhìn thẳng, máy ngang tầm mắt, cách mặt khoảng một mét.</li>
+      <li>Đứng đối diện cửa sổ để hai bên mặt sáng đều.</li>
+      <li>Bỏ kính, vén tóc, thả lỏng miệng, tắt filter làm đẹp.</li>
+    </ul>
+    <p class="note">Điểm này đo hình học và chất lượng ảnh, không đo được bạn đẹp hay không.</p>
+  </section>
+
+  <section class="panel" id="result" hidden>
+    <div class="headline">
+      <div><h2>Điểm hài hòa</h2><p class="big"><span id="score"></span><small>/10</small></p><p id="spread" class="muted"></p></div>
+      <div class="pot"><h2>Tiềm năng 3 tháng</h2><p class="big"><span id="potential"></span><small>/10</small></p><p id="gain" class="muted"></p></div>
+    </div>
+    <svg id="ruler" class="ruler" viewBox="0 0 600 84" role="img"></svg>
+    <ul class="key" id="key"></ul>
+    <div id="warnings"></div>
+
+    <h3>Nên làm gì để tới đó</h3>
+    <ol id="plan" class="plan"></ol>
+
+    <h3>Từng chỉ số</h3>
+    <p class="muted">Bấm vào một dòng để xem nó được đo ở đâu trên ảnh.</p>
+    <h4>Cấu trúc, chiếm 60% điểm</h4>
+    <div id="fixed" class="metrics"></div>
+    <h4>Cải thiện được, chiếm 40% điểm</h4>
+    <div id="open" class="metrics"></div>
+
+    <h3>Theo dõi theo thời gian</h3>
+    <p class="muted">Lưu điểm hôm nay rồi chụp lại sau vài tuần, cùng chỗ và cùng ánh sáng. Chỉ điểm số được lưu trên máy này, không lưu ảnh.</p>
+    <div class="actions left"><button class="btn" id="save">Lưu điểm hôm nay</button><button class="btn quiet" id="clear" hidden>Xóa lịch sử</button></div>
+    <ul id="history" class="history"></ul>
+
+    <details class="about">
+      <summary>Cách tính và giới hạn</summary>
+      <p>Các tỉ lệ được cho điểm tối đa trong một khoảng rộng, vì nhiều "tỉ lệ chuẩn" cổ điển chỉ dựa trên một nhóm người. Trọng số và các khoảng này do app tự đặt, không phải thang đo khoa học về cái đẹp.</p>
+      <p>Tiềm năng là giả định: biểu cảm, ánh sáng và góc chụp lấp được 90% phần còn thiếu ngay hôm nay; da 50% và vùng dưới mắt 40% sau 3 tháng. App không dự đoán được khuôn mặt bạn sẽ thay đổi ra sao khi lớn lên hay già đi.</p>
+      <p>Ở tuổi dậy thì, khuôn mặt vẫn đang phát triển nên con số này càng ít ý nghĩa. Nếu chuyện ngoại hình làm bạn bận tâm nhiều mỗi ngày, hãy nói với người bạn tin tưởng hoặc chuyên gia tâm lý.</p>
+    </details>
+  </section>
+</main>
+<script type="module">
+// Chấm điểm: hàm thuần, không đụng DOM.
+// Đầu vào là 468+ điểm mốc của MediaPipe Face Landmarker, ma trận tư thế, blendshapes và pixel ảnh.
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+
+/** 100 điểm trong khoảng [lo, hi], giảm dần theo hình chuông khi ra ngoài. */
+function band(v, lo, hi, soft) {
+  const d = v < lo ? lo - v : v > hi ? v - hi : 0;
+  return 100 * Math.exp(-((d / soft) ** 2));
+}
+
+// Các cặp điểm trái/phải dùng để đo đối xứng.
+const PAIRS = [[33, 263], [133, 362], [70, 300], [105, 334], [129, 358], [61, 291], [172, 397], [234, 454]];
+const CHEEKS = [[50, 117, 118, 101, 36, 205, 187, 123], [280, 346, 347, 330, 266, 425, 411, 352]];
+const UNDER_EYES = [
+  [26, 22, 23, 24, 110, 228, 229, 230, 231, 232],
+  [256, 252, 253, 254, 339, 448, 449, 450, 451, 452],
+];
+
+/** Góc quay của đầu, tính bằng độ, từ ma trận 4x4 xếp theo cột. */
+function poseOf(m) {
+  const deg = 180 / Math.PI;
+  return {
+    yaw: Math.atan2(m[8], m[10]) * deg,
+    pitch: Math.atan2(m[9], Math.hypot(m[8], m[10])) * deg,
+    roll: Math.atan2(m[1], m[0]) * deg,
+  };
+}
+
+/** Xoay các điểm mốc về tư thế nhìn thẳng để góc chụp ít làm lệch số đo. */
+function toFrontal(lm, W, H, m) {
+  const cols = [0, 4, 8].map((o) => {
+    const n = Math.hypot(m[o], m[o + 1], m[o + 2]) || 1;
+    return [m[o] / n, m[o + 1] / n, m[o + 2] / n];
+  });
+  return lm.map((p) => {
+    const v = [p.x * W, -p.y * H, -p.z * W];
+    return cols.map((c) => c[0] * v[0] + c[1] * v[1] + c[2] * v[2]);
+  });
+}
+
+function asymmetry(p, faceW) {
+  const mids = PAIRS.map(([a, b]) => [(p[a][0] + p[b][0]) / 2, (p[a][1] + p[b][1]) / 2]);
+  const my = mean(mids.map((q) => q[1]));
+  const mx = mean(mids.map((q) => q[0]));
+  // Trục giữa là đường thẳng khớp nhất với trung điểm của các cặp.
+  const slope = mids.reduce((s, q) => s + (q[1] - my) * (q[0] - mx), 0) /
+    mids.reduce((s, q) => s + (q[1] - my) ** 2, 0);
+  const off = mids.map((q) => Math.abs(q[0] - mx - slope * (q[1] - my)));
+  // Chênh cao trái/phải, sau khi bỏ phần nghiêng chung của cả khuôn mặt.
+  const tilt = PAIRS.map(([a, b]) => (p[b][1] - p[a][1]) / (p[b][0] - p[a][0]));
+  const t0 = [...tilt].sort((a, b) => a - b)[tilt.length >> 1];
+  const dy = PAIRS.map(([a, b], i) => Math.abs((tilt[i] - t0) * (p[b][0] - p[a][0])) / 2);
+  return (mean(off) + mean(dy)) / 2 / faceW;
+}
+
+// ---------- Pixel ----------
+
+function inside(poly, x, y) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+function pixelsIn(poly, w, h) {
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+  const out = [];
+  for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(h - 1, Math.max(...ys)); y++)
+    for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(w - 1, Math.max(...xs)); x++)
+      if (inside(poly, x, y)) out.push(y * w + x);
+  return out;
+}
+
+function boxBlur(src, w, h, r) {
+  const pass = (a, n, m, step, jump) => {
+    const out = new Float32Array(a.length);
+    for (let j = 0; j < m; j++) {
+      const o = j * jump;
+      const at = (i) => a[o + clamp(i, 0, n - 1) * step];
+      let s = 0;
+      for (let i = -r; i <= r; i++) s += at(i);
+      for (let i = 0; i < n; i++) {
+        out[o + i * step] = s / (2 * r + 1);
+        s += at(i + r + 1) - at(i - r);
+      }
+    }
+    return out;
+  };
+  return pass(pass(src, w, h, 1, w), h, w, w, 1);
+}
+
+/** face = { data, width, height, x, y, scale }: vùng mặt đã cắt và đưa về bề ngang chuẩn. */
+function pixelStats(face, lm, W, H) {
+  const { data, width: w, height: h } = face;
+  const luma = new Float32Array(w * h);
+  for (let i = 0; i < luma.length; i++)
+    luma[i] = 0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2];
+  const poly = (ids) => ids.map((i) => [(lm[i].x * W - face.x) * face.scale, (lm[i].y * H - face.y) * face.scale]);
+  const avg = (px) => (px.length ? mean(px.map((i) => luma[i])) : 0);
+
+  const fine = boxBlur(luma, w, h, 1);
+  const coarse = boxBlur(boxBlur(luma, w, h, 10), w, h, 10);
+  const cheeks = CHEEKS.map((c) => pixelsIn(poly(c), w, h));
+  const eyes = UNDER_EYES.map((c) => pixelsIn(poly(c), w, h));
+  const all = cheeks.flat();
+
+  const cheekL = cheeks.map(avg);
+  return {
+    // Chia cho độ sáng tại chỗ để màu da sáng hay tối không ảnh hưởng tới điểm.
+    texture: Math.sqrt(mean(all.map((i) => ((fine[i] - coarse[i]) / Math.max(coarse[i], 8)) ** 2))),
+    underEye: mean(eyes.map((e, i) => avg(e) / Math.max(cheekL[i], 8))),
+    balance: Math.min(...cheekL) / Math.max(...cheekL, 1),
+    clipped: all.filter((i) => luma[i] > 250 || luma[i] < 10).length / all.length,
+  };
+}
+
+// ---------- Tổng hợp ----------
+
+const WEIGHTS = {
+  symmetry: 20, vertical: 12, eyes: 10, nose: 6, mouth: 6, shape: 6,
+  skin: 13, underEye: 9, expression: 8, light: 5, angle: 5,
+};
+
+// Phần khoảng cách tới 100 điểm được giả định là lấp được. Đây là giả định của app, không phải số liệu y khoa.
+const REACH = {
+  now: { expression: 0.9, light: 0.9, angle: 0.9 },
+  later: { expression: 0.9, light: 0.9, angle: 0.9, skin: 0.5, underEye: 0.4 },
+};
+
+const total = (s) => Object.entries(WEIGHTS).reduce((t, [k, w]) => t + (s[k] * w) / 100, 0);
+const lift = (s, reach) =>
+  Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v + (100 - v) * (reach[k] || 0)]));
+
+function analyse({ lm, W, H, matrix, shapes, face }) {
+  const p = toFrontal(lm, W, H, matrix);
+  const dx = (a, b) => Math.abs(p[a][0] - p[b][0]);
+  const dy = (a, b) => Math.abs(p[a][1] - p[b][1]);
+  const pose = poseOf(matrix);
+  const b = (n) => (shapes[n + "Left"] + shapes[n + "Right"]) / 2 || 0;
+
+  const faceW = dx(234, 454);
+  const eyeW = (dx(33, 133) + dx(362, 263)) / 2;
+  const gap = dx(133, 362);
+  const px = pixelStats(face, lm, W, H);
+
+  const raw = {
+    symmetry: asymmetry(p, faceW),
+    vertical: dy(9, 2) / dy(2, 152),
+    eyes: gap / eyeW,
+    nose: dx(129, 358) / gap,
+    mouth: dx(61, 291) / dx(129, 358),
+    shape: dy(10, 152) / faceW,
+    skin: px.texture,
+    underEye: px.underEye,
+    smile: b("mouthSmile"),
+    // Cười tươi cũng kéo lông mày xuống, nên phần nhíu mày chỉ tính khi không cười.
+    tension: Math.max(b("browDown"), b("mouthFrown"), b("mouthPress") * 0.7) * (1 - b("mouthSmile")),
+    light: px.balance,
+    clipped: px.clipped,
+    angle: Math.hypot(pose.yaw, pose.pitch),
+    blink: Math.max(shapes.eyeBlinkLeft || 0, shapes.eyeBlinkRight || 0),
+    pose,
+  };
+
+  // Các khoảng để rộng có chủ ý: nhiều "tỉ lệ chuẩn" cổ điển chỉ dựa trên một nhóm người.
+  const scores = {
+    symmetry: band(raw.symmetry, 0, 0.001, 0.016),
+    vertical: band(raw.vertical, 0.75, 1.12, 0.3),
+    eyes: band(raw.eyes, 0.95, 1.4, 0.35),
+    nose: band(raw.nose, 0.8, 1.6, 0.4),
+    mouth: band(raw.mouth, 1.2, 1.7, 0.4),
+    shape: band(raw.shape, 1.12, 1.42, 0.22),
+    skin: band(raw.skin, 0, 0.012, 0.045),
+    underEye: band(raw.underEye, 0.92, 9, 0.28),
+    expression: clamp(82 + 36 * raw.smile - 70 * raw.tension, 0, 100),
+    light: band(raw.light, 0.95, 1, 0.38) * (1 - clamp(raw.clipped * 2, 0, 0.6)),
+    angle: band(raw.angle, 0, 2, 17),
+  };
+
+  return {
+    raw,
+    scores,
+    current: total(scores) / 10,
+    now: total(lift(scores, REACH.now)) / 10,
+    later: total(lift(scores, REACH.later)) / 10,
+  };
+}
+
+// Đường vẽ lên ảnh cho từng chỉ số: line nối hai điểm mốc, area là đa giác.
+const GUIDES = {
+  symmetry: { line: [[10, 152], ...PAIRS] },
+  vertical: { level: [9, 2, 152] },
+  eyes: { line: [[33, 133], [133, 362], [362, 263]] },
+  nose: { line: [[129, 358], [133, 362]] },
+  mouth: { line: [[61, 291], [129, 358]] },
+  shape: { line: [[10, 152], [234, 454]] },
+  skin: { area: CHEEKS },
+  underEye: { area: UNDER_EYES },
+  expression: { line: [[61, 291], [105, 107], [334, 336]] },
+  light: { area: CHEEKS },
+  angle: { line: [[10, 152], [33, 263]] },
+};
+
+// ==================== Giao diện ====================
+
+const LIB = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const MAX_SIDE = 1280;   // cạnh dài nhất của ảnh khi xử lý
+const FACE_PX = 360;     // bề ngang mặt chuẩn khi đo pixel
+const STORE = "thuoc-mat.v1";
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 1) => n.toFixed(d).replace(".", ",");
+const stage = $("stage"), video = $("video"), photo = $("photo"), overlay = $("overlay");
+
+const METRICS = {
+  symmetry: { name: "Đối xứng trái phải", fixed: true, val: (r) => `lệch trung bình ${fmt(r.symmetry * 100)}% bề ngang mặt`,
+    why: "So vị trí 8 cặp điểm hai bên với trục giữa mặt. Không ai đối xứng tuyệt đối, lệch dưới 1% là bình thường." },
+  vertical: { name: "Tầng giữa và tầng dưới", fixed: true, val: (r) => `tỉ lệ ${fmt(r.vertical, 2)}, khoảng thường gặp 0,75 đến 1,12`,
+    why: "Khoảng từ giữa lông mày tới chân mũi, chia cho khoảng từ chân mũi tới cằm. Tầng trán không tính vì app không dò được chân tóc." },
+  eyes: { name: "Khoảng cách hai mắt", fixed: true, val: (r) => `${fmt(r.eyes, 2)} lần bề ngang một mắt, thường gặp 0,95 đến 1,40`,
+    why: "Khoảng giữa hai khóe mắt trong, chia cho bề ngang trung bình của một mắt." },
+  nose: { name: "Bề ngang mũi", fixed: true, val: (r) => `${fmt(r.nose, 2)} lần khoảng cách hai mắt, thường gặp 0,80 đến 1,60`,
+    why: "Khoảng giữa hai cánh mũi so với khoảng giữa hai khóe mắt trong." },
+  mouth: { name: "Miệng so với mũi", fixed: true, val: (r) => `${fmt(r.mouth, 2)} lần bề ngang mũi, thường gặp 1,20 đến 1,70`,
+    why: "Khoảng giữa hai khóe miệng chia cho bề ngang mũi. Cười sẽ làm số này tăng." },
+  shape: { name: "Dài và rộng khuôn mặt", fixed: true, val: (r) => `tỉ lệ ${fmt(r.shape, 2)}, thường gặp 1,12 đến 1,42`,
+    why: "Khoảng từ đỉnh trán tới cằm chia cho bề ngang ở gò má." },
+  skin: { name: "Độ đều của da", val: (r) => `chênh sáng tối nhỏ trên má: ${fmt(r.skin * 100)}%`,
+    why: "Đo các đốm sáng tối nhỏ trên hai má. Ảnh nhiễu, râu, tóc che hoặc filter làm mịn đều làm số này sai.",
+    todo: "Chăm da đều đặn", tip: "Rửa mặt dịu nhẹ, dưỡng ẩm, chống nắng mỗi sáng và đừng nặn mụn. Mụn viêm hoặc thâm kéo dài thì nên gặp bác sĩ da liễu." },
+  underEye: { name: "Vùng dưới mắt", val: (r) => `sáng bằng ${fmt(r.underEye * 100, 0)}% vùng má`,
+    why: "So độ sáng vùng dưới mắt với má cùng bên. Đèn chiếu từ trên xuống làm vùng này tối hơn thực tế.",
+    todo: "Ngủ đủ và giảm quầng mắt", tip: "Ngủ đủ và đúng giờ, bớt dụi mắt, chống nắng vùng mắt. Quầng thâm do di truyền thường thay đổi ít." },
+  expression: { name: "Biểu cảm", val: (r) => (r.tension > 0.35 ? "đang hơi căng hoặc nhíu mày" : r.smile > 0.3 ? "đang cười" : "thư giãn"),
+    why: "Cười nhẹ được cộng điểm. Nhíu mày, mím môi hoặc trễ khóe miệng bị trừ điểm.",
+    todo: "Thả lỏng và cười nhẹ", tip: "Hít một hơi, thả lỏng hàm và lông mày, rồi cười nhẹ bằng cả mắt trước khi chụp.", quick: true },
+  light: { name: "Ánh sáng", val: (r) => `bên tối sáng bằng ${fmt(r.light * 100, 0)}% bên sáng`,
+    why: "So độ sáng hai má, trừ thêm điểm nếu có vùng cháy sáng hoặc tối đen.",
+    todo: "Đổi chỗ đứng chụp", tip: "Quay mặt về phía cửa sổ hoặc nguồn sáng lớn, tránh đèn trần và đèn chiếu một bên.", quick: true },
+  angle: { name: "Góc mặt", val: (r) => `lệch ${fmt(r.angle, 0)}° so với nhìn thẳng`,
+    why: "Góc quay ngang và ngẩng/cúi của đầu. Lệch càng nhiều thì các tỉ lệ ở trên càng kém tin cậy.",
+    todo: "Chỉnh lại góc máy", tip: "Đặt máy ngang tầm mắt, nhìn thẳng vào ống kính, đừng ngẩng hay cúi.", quick: true },
+};
+
+// ---------- Bộ nhận diện ----------
+
+let loading;
+function detector() {
+  loading ??= (async () => {
+    const { FaceLandmarker, FilesetResolver } = await import(`${LIB}/+esm`);
+    const files = await FilesetResolver.forVisionTasks(`${LIB}/wasm`);
+    const make = (delegate) => FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: MODEL, delegate },
+      runningMode: "IMAGE", numFaces: 3,
+      outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
+    });
+    return make("GPU").catch(() => make("CPU"));
+  })();
+  loading.catch(() => (loading = undefined)); // cho phép thử lại khi mạng lỗi
+  return loading;
+}
+
+const newCanvas = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.round(w), height: Math.round(h) });
+
+function measure(det, canvas) {
+  const r = det.detect(canvas);
+  if (!r.faceLandmarks.length) return null;
+  const { width: W, height: H } = canvas;
+  const size = (lm) => Math.abs(lm[234].x - lm[454].x) * W;
+  let best = 0;
+  r.faceLandmarks.forEach((lm, i) => { if (size(lm) > size(r.faceLandmarks[best])) best = i; });
+  const lm = r.faceLandmarks[best];
+
+  const xs = lm.map((p) => p.x * W), ys = lm.map((p) => p.y * H);
+  const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
+  const scale = FACE_PX / w;
+  const crop = newCanvas(w * scale, h * scale);
+  const cx = crop.getContext("2d", { willReadFrequently: true });
+  cx.imageSmoothingQuality = "high";
+  cx.drawImage(canvas, x, y, w, h, 0, 0, crop.width, crop.height);
+  const { data } = cx.getImageData(0, 0, crop.width, crop.height);
+
+  const shapes = Object.fromEntries(r.faceBlendshapes[best].categories.map((c) => [c.categoryName, c.score]));
+  const matrix = r.facialTransformationMatrixes[best].data;
+  return {
+    lm, count: r.faceLandmarks.length, facePx: w,
+    ...analyse({ lm, W, H, matrix, shapes, face: { data, width: crop.width, height: crop.height, x, y, scale } }),
+  };
+}
+
+/** Đo lại trên vài bản ảnh xoay/thu nhỏ nhẹ để biết điểm dao động bao nhiêu. */
+function wobble(det, canvas, score) {
+  let max = 0;
+  for (const [deg, k] of [[4, 1], [-4, 1], [0, 0.75]]) {
+    const c = newCanvas(canvas.width * k, canvas.height * k), g = c.getContext("2d");
+    g.translate(c.width / 2, c.height / 2);
+    g.rotate((deg * Math.PI) / 180);
+    g.drawImage(canvas, -c.width / 2, -c.height / 2, c.width, c.height);
+    const m = measure(det, c);
+    if (m) max = Math.max(max, Math.abs(m.current - score));
+  }
+  return max;
+}
+
+// ---------- Luồng chính ----------
+
+let active = null, last = null, busy = false;
+
+function say(text, err = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("err", err);
+}
+function setBusy(b) {
+  busy = b;
+  for (const id of ["cam", "shoot", "stop"]) $(id).disabled = b;
+  $("file").disabled = b;
+  $("pickLabel").classList.toggle("off", b);
+}
+
+async function run(source, w, h, mirror = false) {
+  if (busy) return;
+  setBusy(true);
+  try {
+    if (mirror) {
+      const c = newCanvas(w, h), g = c.getContext("2d");
+      g.translate(w, 0); g.scale(-1, 1);
+      g.drawImage(source, 0, 0, w, h);
+      source = c;
+    }
+    let k = paint(source, 0, 0, w, h, Math.min(1, MAX_SIDE / Math.max(w, h)));
+    stopCam();
+    showStage("photo");
+    $("result").hidden = true;
+    $("intro").hidden = false;
+    last = null;
+
+    say("Đang tải bộ nhận diện khuôn mặt. Lần đầu có thể mất một lúc.");
+    let det;
+    try { det = await detector(); }
+    catch (e) { console.error(e); return say("Không tải được bộ nhận diện. Kiểm tra mạng rồi thử lại.", true); }
+    say("Đang đo...");
+    await new Promise((r) => setTimeout(r, 30));
+
+    let m = measure(det, photo);
+    if (m && m.facePx < photo.width * 0.45) {
+      // Mặt chiếm ít diện tích: cắt lại từ ảnh gốc cho sát mặt để giữ được nhiều chi tiết hơn.
+      const count = m.count, fw = m.facePx / k;
+      const cx = (m.lm[1].x * photo.width) / k, cy = (m.lm[1].y * photo.height) / k;
+      const x = Math.max(0, cx - fw), y = Math.max(0, cy - fw * 1.3);
+      const cw = Math.min(w, cx + fw) - x, ch = Math.min(h, cy + fw * 1.2) - y;
+      k = paint(source, x, y, cw, ch, Math.min(MAX_SIDE, Math.max(800, ch)) / Math.max(cw, ch));
+      m = measure(det, photo);
+      if (m) m.count = count;
+    }
+    if (!m) return say("Không thấy khuôn mặt nào. Thử ảnh rõ hơn, nhìn thẳng và không bị che.", true);
+    if (m.raw.angle > 28) return say(`Mặt đang quay lệch ${fmt(m.raw.angle, 0)}°, quá nhiều để đo. Hãy chọn ảnh nhìn thẳng.`, true);
+    m.nativePx = m.facePx / k;
+    if (m.nativePx < 80) return say("Khuôn mặt trong ảnh quá nhỏ để đo. Hãy chọn ảnh chụp gần hơn.", true);
+    m.spread = wobble(det, photo, m.current);
+    last = m;
+    render(m);
+    say("");
+  } catch (e) {
+    console.error(e);
+    say("Có lỗi khi xử lý ảnh này. Thử một ảnh khác.", true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+/** Vẽ một vùng của ảnh gốc lên khung, trả về tỉ lệ phóng đã dùng. */
+function paint(source, x, y, w, h, k) {
+  photo.width = overlay.width = Math.round(w * k);
+  photo.height = overlay.height = Math.round(h * k);
+  const g = photo.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(source, x, y, w, h, 0, 0, photo.width, photo.height);
+  return k;
+}
+
+function showStage(mode) {
+  stage.dataset.mode = mode;
+  stage.querySelector(".sketch").toggleAttribute("hidden", mode !== "empty");
+  photo.hidden = overlay.hidden = mode !== "photo";
+  video.hidden = mode !== "cam";
+  $("hint").hidden = mode !== "cam";
+  $("shoot").hidden = $("stop").hidden = mode !== "cam";
+  $("cam").hidden = $("pickLabel").hidden = mode === "cam";
+}
+
+async function openFile(file) {
+  if (!file || busy) return;
+  let bmp;
+  try { bmp = await createImageBitmap(file); }
+  catch { return say("Không đọc được tệp này. Hãy dùng ảnh JPG, PNG hoặc WebP.", true); }
+  stopCam();
+  await run(bmp, bmp.width, bmp.height);
+  bmp.close();
+}
+
+// ---------- Webcam ----------
+
+let stream = null, timer = 0;
+
+async function openCam() {
+  if (busy) return;
+  setBusy(true);
+  say("");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } } });
+  } catch (e) {
+    say(e.name === "NotAllowedError" ? "Trình duyệt chưa được phép dùng webcam. Hãy cấp quyền rồi thử lại, hoặc chọn ảnh có sẵn."
+      : "Không mở được webcam. Bạn có thể chọn ảnh có sẵn.", true);
+    return;
+  } finally { setBusy(false); }
+  video.srcObject = stream;
+  showStage("cam");
+  await video.play();
+  $("hint").textContent = "Đang chuẩn bị...";
+  const mine = stream;
+  try { coach(await detector(), mine); }
+  catch { if (stream === mine) $("hint").textContent = "Nhìn thẳng vào ống kính rồi bấm Chụp"; }
+}
+
+/** Nhắc chỉnh tư thế trong lúc webcam đang mở. */
+function coach(det, mine) {
+  if (stream !== mine) return;
+  if (!busy && video.videoWidth) {
+    const c = newCanvas(480, (480 * video.videoHeight) / video.videoWidth);
+    c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+    const r = det.detect(c);
+    let t = "Chưa thấy khuôn mặt";
+    if (r.faceLandmarks.length) {
+      const p = poseOf(r.facialTransformationMatrixes[0].data), lm = r.faceLandmarks[0];
+      const w = Math.abs(lm[234].x - lm[454].x);
+      t = w < 0.17 ? "Lại gần hơn một chút" : w > 0.55 ? "Lùi ra xa một chút"
+        : Math.abs(p.yaw) > 8 ? "Quay mặt thẳng vào ống kính"
+        : p.pitch > 10 ? "Hạ cằm xuống một chút" : p.pitch < -10 ? "Ngẩng lên một chút"
+        : "Tư thế tốt, bấm Chụp";
+    }
+    if ($("hint").textContent !== t) $("hint").textContent = t;
+  }
+  timer = setTimeout(() => coach(det, mine), 350);
+}
+
+function stopCam() {
+  clearTimeout(timer);
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+  video.srcObject = null;
+}
+
+// ---------- Hiển thị ----------
+
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+function render(m) {
+  $("intro").hidden = true;
+  $("result").hidden = false;
+  $("score").textContent = fmt(m.current);
+  $("potential").textContent = fmt(m.later);
+  $("spread").textContent = `Dao động ±${fmt(Math.max(m.spread, 0.1))} khi đo lại cùng ảnh`;
+  // Lấy hiệu của hai số đã làm tròn để khớp với những gì người dùng thấy.
+  const up = +m.later.toFixed(1) - +m.current.toFixed(1);
+  $("gain").textContent = up >= 0.05 ? `Còn tăng được khoảng ${fmt(up)} điểm` : "Phần cải thiện được đã gần tối đa";
+  ruler(m);
+
+  const warn = [];
+  if (m.count > 1) warn.push(`Ảnh có ${m.count} khuôn mặt, app chấm khuôn mặt lớn nhất.`);
+  if (m.raw.angle > 14) warn.push("Mặt đang quay lệch khá nhiều nên các tỉ lệ kém tin cậy. Nên chụp lại nhìn thẳng.");
+  if (m.nativePx < 200) warn.push("Khuôn mặt trong ảnh hơi nhỏ nên điểm da và vùng dưới mắt kém tin cậy.");
+  if (m.raw.blink > 0.6) warn.push("Có vẻ mắt đang nhắm hoặc nheo. Nên chụp lại khi mở mắt.");
+  $("warnings").innerHTML = warn.map((w) => `<p class="warn">${esc(w)}</p>`).join("");
+
+  const steps = Object.entries(METRICS)
+    .filter(([, d]) => d.todo)
+    .map(([k, d]) => ({ ...d, gain: ((100 - m.scores[k]) * REACH.later[k] * WEIGHTS[k]) / 1000 }))
+    .filter((s) => s.gain >= 0.05)
+    .sort((a, b) => b.gain - a.gain);
+  $("plan").innerHTML = steps.length
+    ? steps.map((s) => `<li><b>${s.todo}</b><span class="up">+${fmt(s.gain)}</span><p>${s.quick ? "Làm được ngay. " : "Cần vài tuần tới vài tháng. "}${s.tip}</p></li>`).join("")
+    : "<li><b>Giữ thói quen hiện tại</b><p>Các chỉ số cải thiện được đều đã cao, không có gì đáng để thay đổi.</p></li>";
+
+  const row = ([k, d]) => {
+    const s = Math.round(m.scores[k]);
+    return `<button class="metric" data-k="${k}" aria-pressed="false"><span><b>${d.name}</b><span class="val">${d.val(m.raw)}</span></span>
+      <span class="bar"><i style="width:${s}%"></i></span><span class="n">${s}</span><span class="why">${d.why}</span></button>`;
+  };
+  const list = Object.entries(METRICS);
+  $("fixed").innerHTML = list.filter(([, d]) => d.fixed).map(row).join("");
+  $("open").innerHTML = list.filter(([, d]) => !d.fixed).map(row).join("");
+  select("symmetry");
+  $("save").disabled = false;
+  $("save").textContent = "Lưu điểm hôm nay";
+  history_();
+}
+
+function ruler(m) {
+  const lo = Math.max(0, Math.min(8, Math.floor(m.current) - 1)), X = (v) => 12 + ((v - lo) / (10 - lo)) * 576;
+  let s = `<rect class="span" x="${X(m.current)}" y="8" width="${X(m.later) - X(m.current)}" height="48"/>`;
+  for (let i = lo * 10; i <= 100; i++) {
+    const h = i % 10 === 0 ? 24 : i % 5 === 0 ? 16 : 9;
+    s += `<line class="tick" x1="${X(i / 10)}" x2="${X(i / 10)}" y1="56" y2="${56 - h}"/>`;
+    if (i % 10 === 0) s += `<text x="${X(i / 10)}" y="78">${i / 10}</text>`;
+  }
+  const marks = [["Hiện tại", m.current, "var(--ink)"], ["Chụp lại hôm nay", m.now, "var(--accent)"], ["Sau 3 tháng", m.later, "var(--later)"]];
+  for (const [, v, c] of marks) s += `<rect x="${X(v) - 2.5}" y="4" width="5" height="52" rx="2" fill="${c}"/>`;
+  $("ruler").innerHTML = s;
+  $("ruler").setAttribute("aria-label", marks.map(([n, v]) => `${n}: ${fmt(v)}`).join(", "));
+  $("key").innerHTML = marks.map(([n, v, c]) => `<li><i style="background:${c}"></i>${n}: <b>${fmt(v)}</b></li>`).join("");
+}
+
+function select(k) {
+  active = active === k && last?.drawn ? null : k;
+  if (last) last.drawn = true;
+  document.querySelectorAll(".metric").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === active)));
+  draw();
+}
+
+function draw() {
+  const g = overlay.getContext("2d"), W = overlay.width, H = overlay.height;
+  g.clearRect(0, 0, W, H);
+  if (!active || !last) return;
+  const { lm } = last, at = (i) => [lm[i].x * W, lm[i].y * H], u = last.facePx / 300;
+  const guide = GUIDES[active];
+  g.lineCap = g.lineJoin = "round";
+  // Viền tối bên dưới, nét sáng bên trên để đọc được trên mọi màu da.
+  const stroke = (path) => {
+    for (const [w, c] of [[4.5 * u, "rgba(16,33,29,.55)"], [2 * u, "#ffd166"]]) {
+      g.lineWidth = w; g.strokeStyle = c; g.beginPath(); path(); g.stroke();
+    }
+  };
+  for (const [a, b] of guide.line || []) {
+    const A = at(a), B = at(b), L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+    const nx = (-(B[1] - A[1]) / L) * 5 * u, ny = ((B[0] - A[0]) / L) * 5 * u;
+    stroke(() => {
+      g.moveTo(...A); g.lineTo(...B);
+      for (const P of [A, B]) { g.moveTo(P[0] - nx, P[1] - ny); g.lineTo(P[0] + nx, P[1] + ny); }
+    });
+  }
+  if (guide.level) {
+    // Đường ngang song song với trục hai mắt, kéo dài hết bề ngang mặt.
+    const [ax, ay] = at(33), [bx, by] = at(263), k = (by - ay) / (bx - ax), half = last.facePx * 0.55;
+    for (const i of guide.level) { const [x, y] = at(i); stroke(() => { g.moveTo(x - half, y - half * k); g.lineTo(x + half, y + half * k); }); }
+  }
+  for (const poly of guide.area || []) {
+    const path = () => { poly.forEach((i, n) => (n ? g.lineTo(...at(i)) : g.moveTo(...at(i)))); g.closePath(); };
+    g.beginPath(); path(); g.fillStyle = "rgba(255,209,102,.22)"; g.fill();
+    stroke(path);
+  }
+}
+
+// ---------- Lịch sử ----------
+
+const readLog = () => { try { const a = JSON.parse(localStorage.getItem(STORE)); return Array.isArray(a) ? a : []; } catch { return []; } };
+
+function history_() {
+  const log = readLog();
+  $("clear").hidden = !log.length;
+  $("history").innerHTML = log.slice(-12).reverse().map((e) => {
+    const s = Number(e.s), d = new Date(e.t).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    return `<li><span>${d}</span><span class="bar"><i style="width:${s * 10}%"></i></span><b>${fmt(s)}</b></li>`;
+  }).join("");
+}
+
+// ---------- Sự kiện ----------
+
+$("file").addEventListener("change", (e) => { openFile(e.target.files[0]); e.target.value = ""; });
+$("cam").addEventListener("click", openCam);
+$("stop").addEventListener("click", () => { stopCam(); showStage(last ? "photo" : "empty"); });
+$("shoot").addEventListener("click", () => video.videoWidth && run(video, video.videoWidth, video.videoHeight, true));
+$("result").addEventListener("click", (e) => { const b = e.target.closest(".metric"); if (b) select(b.dataset.k); });
+$("save").addEventListener("click", () => {
+  if (!last) return;
+  try { localStorage.setItem(STORE, JSON.stringify([...readLog(), { t: Date.now(), s: +last.current.toFixed(2) }])); }
+  catch { return say("Trình duyệt không cho lưu dữ liệu trên máy.", true); }
+  $("save").disabled = true;
+  $("save").textContent = "Đã lưu";
+  history_();
+});
+$("clear").addEventListener("click", () => {
+  if (!confirm("Xóa toàn bộ điểm đã lưu trên máy này?")) return;
+  localStorage.removeItem(STORE);
+  history_();
+});
+for (const t of ["dragover", "dragleave", "drop"]) stage.addEventListener(t, (e) => {
+  e.preventDefault();
+  stage.classList.toggle("drag", t === "dragover");
+  if (t === "drop") openFile(e.dataTransfer.files[0]);
+});
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => e.preventDefault());
+</script>
+</body>
+</html>
